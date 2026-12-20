@@ -170,7 +170,31 @@ docker compose -f docker-compose.local.yml down -v
 
 ---
 
-## 8. Clean Up
+## 8. Remaining Checklist (Next Steps)
+
+Everything in the single-VM demo works end-to-end via CLI (`api/domain.js`). The items below track what remains to move this to a full self-service, multi-VM production setup:
+
+- [ ] **Add Redis**
+  - [ ] Shared Caddy certificate storage & distributed locking (`caddy/startup.sh` + `caddy/redis-startup.sh`, custom `xcaddy` build with `caddy-storage-redis@v1.9.0`, `encryption_key`, private firewall, separate 10 GB persistent disk + hourly snapshots — or Memorystore Standard).
+  - [ ] Optional Redis domain-lookup cache in front of MongoDB for `/api/tenant` so `ask` and SSR lookups stay fast and resilient during brief DB hiccups.
+- [ ] **Move `api/domain.js` CLI verification & management into a UI** *(customers still add their own DNS CNAME / TXT records)*
+  - [ ] Replace `node domain.js tenant` with a UI form to create/edit tenants (name, brand `#hex` color, auto-generated `t-xxxxxxxx` code).
+  - [ ] Replace `node domain.js add` with a UI flow that validates the `api.` prefix rule and displays the two **CNAME** records (and alternative **TXT** records for live-domain migration) with copy buttons.
+  - [ ] Replace `node domain.js verify` with a **"Verify DNS" button** that checks CNAME/TXT ownership for **both** domains and activates them together, showing clear pass/fail feedback.
+  - [ ] Replace `node domain.js list` with a dashboard showing domain status (`pending` / `active` / `suspended`), peer pairing, DNS status, and TLS cert readiness.
+  - [ ] Replace `node domain.js suspend` / `remove` with UI actions (with confirmation).
+  - [ ] Expose authenticated backend endpoints backing the UI (so no direct MongoDB access or CLI is needed).
+- [ ] **Production hardening**
+  - [ ] Add user authentication & tenant RBAC (for both the domain-management UI and CRUD API).
+  - [ ] Remove `/api/debug`.
+  - [ ] Replace local disk image uploads (`/app/uploads`, `--max-instances=1`) with GCS signed URLs or persistent storage.
+  - [ ] Scale Caddy to 2+ VMs in a regional MIG behind a passthrough TCP Network Load Balancer (`protocols h1 h2`) with Cloud Monitoring uptime checks & alerts (cert expiry `< 14 days`, `< 2` healthy VMs, `wl-ask` failures).
+  - [ ] Move per-visitor rate limiting off Caddy's shared IP (read `X-Customer-IP` or enforce on Caddy).
+  - [ ] Optionally add `--no-default-url` on Cloud Run services to disable raw `*.run.app` hostnames.
+
+---
+
+## 9. Clean Up
 
 1. Delete the `*.caddy`, `caddy-a`, and `caddy-b` DNS records **first**.
 2. Delete `wl-caddy`, `wl-caddy-ip`, `wl-allow-web`, `wl-allow-iap-ssh`, and the `wl-caddy` service account (exact commands in [step.md](./step.md#clean-up) or [CloudBuild-Plan.md](./CloudBuild-Plan.md#cleanup)).
