@@ -1,0 +1,62 @@
+# Local test stack for wl-api + wl-web + MongoDB + Redis.
+# Uses plain HTTP for local header/CORS/routing checks without touching GCP.
+# (Does not include Caddy Let's Encrypt issuance; use a real domain + staging CA for that.)
+
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - wl_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "local-redis-pass", "--maxmemory", "400mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - wl_redis_data:/data
+
+  wl-api:
+    build: ./api
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      PORT: "8080"
+      DB_NAME: wl_demo
+      MONGODB_URI: mongodb://mongo:27017/wl_demo
+      OWN_HOSTS: wl-api.localhost,wl-api
+      OWN_APP_ORIGIN: http://wl-app.localhost
+      PUBLIC_PROTOCOL: http
+      PROXY_SECRET: local-dev-proxy-secret
+      TARGET_DOMAIN: caddy.localhost
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - wl_uploads_data:/app/uploads
+    ports:
+      - "18080:8080"
+
+  wl-web:
+    build: ./web
+    depends_on:
+      - wl-api
+    environment:
+      PORT: "3000"
+      OWN_HOSTS: wl-app.localhost
+      API_URL: http://wl-api:8080
+      PROXY_SECRET: local-dev-proxy-secret
+    ports:
+      - "13000:3000"
+
+volumes:
+  wl_mongo_data:
+  wl_redis_data:
+  wl_uploads_data:
+

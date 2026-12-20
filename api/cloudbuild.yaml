@@ -1,0 +1,45 @@
+substitutions:
+  _REGION: asia-south1
+  _REPO: app-images
+  _SERVICE: express-backend
+
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-wl-api'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/wl-api:$COMMIT_SHA'
+      - './api'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'push-wl-api'
+    waitFor: ['build-wl-api']
+    args:
+      - 'push'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/wl-api:$COMMIT_SHA'
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-wl-api'
+    waitFor: ['push-wl-api']
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE}'
+      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/wl-api:$COMMIT_SHA'
+      - '--region=${_REGION}'
+      - '--service-account=sa-backend@$PROJECT_ID.iam.gserviceaccount.com'
+      - '--update-secrets=MONGODB_URI=Private-Mongo-URI:latest,PROXY_SECRET=wl-proxy-secret:latest'
+      - '--network=cloud-run-demo-vpc'
+      - '--subnet=cloud-run-subnet'
+      - '--vpc-egress=private-ranges-only'
+      - '--ingress=internal-and-cloud-load-balancing'
+      - '--allow-unauthenticated'
+      - '--max-instances=1'
+
+images:
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/wl-api:$COMMIT_SHA'
+
+options:
+  logging: CLOUD_LOGGING_ONLY

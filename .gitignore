@@ -1,0 +1,10 @@
+node_modules/
+.next/
+coverage/
+.DS_Store
+.env*
+!.env.example
+api/uploads/
+caddy-redis
+Caddyfile.prod
+*.log

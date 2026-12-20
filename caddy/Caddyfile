@@ -1,0 +1,50 @@
+{
+  email {$ACME_EMAIL}
+  acme_ca {$ACME_CA}
+  on_demand_tls {
+    ask http://127.0.0.1:5555/check
+  }
+}
+
+# These replace anything the visitor sent
+(customer_headers) {
+  header_up X-Customer-Host {host}
+  header_up X-Proxy-Secret {$PROXY_SECRET}
+  header_up X-Customer-IP {remote_host}
+}
+
+# Step 1: "may I get a certificate for this domain?"
+# Only Caddy itself can reach this. It asks wl-api whether the domain is active.
+http://127.0.0.1:5555 {
+  bind 127.0.0.1
+  rewrite * /api/tenant?{query}
+  reverse_proxy https://{$API_HOST} {
+    header_up Host {$API_HOST}
+    header_up X-Customer-Host {query.domain}
+    header_up X-Proxy-Secret {$PROXY_SECRET}
+  }
+}
+
+# Step 2: serve every customer domain
+https:// {
+  tls {
+    on_demand
+  }
+  log
+
+  # domain.js enforces that API domains, and only those, start with "api."
+  @api header_regexp Host (?i)^api\.
+  handle @api {
+    reverse_proxy https://{$API_HOST} {
+      header_up Host {$API_HOST}
+      import customer_headers
+    }
+  }
+  handle {
+    reverse_proxy https://{$APP_HOST} {
+      header_up Host {$APP_HOST}
+      import customer_headers
+    }
+  }
+}
+
